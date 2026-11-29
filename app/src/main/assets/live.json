@@ -1,6 +1,6 @@
 {
  "v": 1,
- "rev": 2,
+ "rev": 3,
  "rows": [
   {
    "name": "Kids",
@@ -250,7 +250,7 @@
      "id": "s4c",
      "name": "S4C",
      "kind": "stream",
-     "url": "https://v2.uk.live.s4c-cdn.co.uk/out/v1/S4C/UK_TX/uk_live/uk-tx-dvb.mpd",
+     "url": "https://v2.uk.live.s4c-cdn.co.uk/out/v1/S4C/UK_TX/uk_live/uk-tx-hls.m3u8",
      "note": "UK only"
     },
     {
