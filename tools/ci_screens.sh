@@ -99,6 +99,10 @@ adb shell input keyevent --longpress KEYCODE_DPAD_CENTER; sleep 3; shot 43-playl
 for i in 1 2 3 4 5; do key KEYCODE_DPAD_LEFT 1; done; key KEYCODE_DPAD_DOWN 1; key KEYCODE_DPAD_DOWN 1; key KEYCODE_DPAD_DOWN 4; shot 44-playlist-group
 key KEYCODE_DPAD_RIGHT 2; key KEYCODE_DPAD_CENTER 15; shot 44a-playlist-playing
 key KEYCODE_BACK 3
+# The same playlist again after the check of its channels has had time to end: only the ones that answer, and the counts.
+open playlist 170; shot 44b-playlist-checked
+for i in 1 2 3 4 5; do key KEYCODE_DPAD_LEFT 1; done; shot 44c-playlist-back-to-groups
+key KEYCODE_BACK 3
 open live 8; shot 45-live-my-channels
 open addplaylist 6; shot 46-add-playlist
 key KEYCODE_BACK 3

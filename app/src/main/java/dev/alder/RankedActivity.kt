@@ -45,7 +45,7 @@ class RankedActivity : Screen() {
         genre = intent.getStringExtra("genre")?.takeIf { it in RANK_GENRES }
         list = column(Gravity.START).apply { clipChildren = false; clipToPadding = false; setPadding(dp(6), dp(6), dp(6), dp(40)) }
         scroll = ScrollView(this).apply { isVerticalScrollBarEnabled = false; addView(list) }
-        val line = LinearLayout(this).apply { clipChildren = false; setPadding(dp(6), dp(4), dp(PAD), dp(4)) }
+        val line = HomingRow(this) { chips[genre] }.apply { clipChildren = false; setPadding(dp(6), dp(4), dp(PAD), dp(4)) }
         (listOf<String?>(null) + RANK_GENRES).forEach { g ->
             val label = g ?: "All"
             val c = chip(label, g == genre)
@@ -95,7 +95,9 @@ class RankedActivity : Screen() {
             val picks = r.getOrNull()?.ifEmpty { null } ?: savedGenreBest(g, tv, country)
             if (picks == null) {
                 list.removeAllViews()
-                list.addView(failed("Couldn't reach IMDb. Check the TV's connection.") { show(g) })
+                // The remote goes to the open choice first: taking "Try again" off the screen while it has the remote
+                // would drop the remote on the first choice of the strip, and the list would change to that.
+                list.addView(failed("Couldn't reach IMDb. Check the TV's connection.") { chips[g]?.requestFocus(); show(g) })
                 return@background
             }
             lists[g] = picks
@@ -116,6 +118,18 @@ class RankedActivity : Screen() {
     private companion object {
         const val TOP = 40
         const val SWITCH_MS = 300L
+    }
+}
+
+/**
+ * A strip of choices that the list follows as the remote rests on them. Coming into it from outside, the remote lands
+ * on the choice that is open ([home]), not on the one nearest to where it came from: that one would become the choice
+ * after a moment, and the list would change under a remote that only passed through.
+ */
+internal class HomingRow(context: android.content.Context, private val home: () -> View?) : LinearLayout(context) {
+    override fun addFocusables(views: ArrayList<View>, direction: Int, focusableMode: Int) {
+        val to = home()?.takeIf { !hasFocus() && it.parent === this && it.isShown && it.isFocusable }
+        if (to != null) views.add(to) else super.addFocusables(views, direction, focusableMode)
     }
 }
 

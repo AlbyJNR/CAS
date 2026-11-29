@@ -64,6 +64,10 @@ class LiveActivity : Screen() {
     private fun draw(list: Live.Listing) {
         shown = list
         stamp = Playlists.stamp(this)
+        // The card under the remote is found again after the page is drawn afresh (a playlist renamed, a channel marked):
+        // without that, every redraw threw the remote back to the channel played last.
+        val held = generateSequence(currentFocus) { it.parent as? View }.firstNotNullOfOrNull { it.tag as? String }?.takeIf { it.startsWith(KEY) }
+        var again: View? = null
         rowsBox.removeAllViews()
         val mine = Playlists.favourites(this).map { Live.Channel("my:" + it.url.hashCode(), it.name, "stream", it.url, null, emptyList(), null) }
         // An "app" card is for a channel that plays in an app the TV has; with no such app here, it is left out.
@@ -88,9 +92,10 @@ class LiveActivity : Screen() {
         rows.forEach { r ->
             val line = line(r.name)
             r.channels.forEach { ch ->
-                val card = liveCard(ch.name, ch.note) { open(ch, streams) }
+                val card = liveCard(ch.name, ch.note) { open(ch, streams) }.apply { tag = KEY + ch.id }
                 if (first == null) first = card
                 if (ch.id == last) back = card
+                if (card.tag == held) again = card
                 line.put(card)
             }
         }
@@ -99,14 +104,16 @@ class LiveActivity : Screen() {
         Playlists.all(this).forEach { p ->
             val card = liveCard(p.name, if (p.count > 0) channelCount(p.count) else null, held = { manage(p) }) {
                 startActivity(Intent(this, PlaylistActivity::class.java).putExtra("id", p.id))
-            }
+            }.apply { tag = KEY + "playlist:" + p.id }
+            if (card.tag == held) again = card
             if (first == null) first = card
             lists.put(card)
         }
-        val add = liveCard("Add a playlist", null) { addPlaylist() }
+        val add = liveCard("Add a playlist", null) { addPlaylist() }.apply { tag = KEY + "add" }
+        if (add.tag == held) again = add
         if (first == null) first = add
         lists.put(add)
-        (back ?: first)?.let { it.post { it.requestFocus() } }
+        (again ?: back ?: first)?.let { it.post { it.requestFocus() } }
     }
 
     private fun reveal(card: View) {
@@ -161,6 +168,7 @@ class LiveActivity : Screen() {
 
     private companion object {
         const val TOP = 40
+        const val KEY = "card:" // a card's tag: what it is, to find it again after a redraw
     }
 }
 

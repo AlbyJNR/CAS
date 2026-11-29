@@ -13,6 +13,17 @@ Write every entry in ASD-STE100 Simplified Technical English (STE):
 
 Put changes that are not released under `## Unreleased`. Each release gets its own `## <version>` heading on a line of its own: What's new in the app reads the heading.
 
+## 1.76.0
+
+- A playlist from the open lists shows only the channels that answer. CAS does a check of the channels one time each day.
+- A channel that stops during the check goes dim and shows **Not working**. It is not on the page the next time.
+- Before, the S4C channel closed CAS. This is corrected, and a channel that CAS cannot read shows a message.
+- Before, a move from the channels to the groups, the genres, the years or the months changed the page. Now the remote goes to the open choice.
+- Before, the Live page moved the remote to a different card after a change. Now the remote stays on its card.
+- A held Up or Down changes the channel one time.
+- CAS reads a playlist that is behind a short link. An address that is not a playlist gives a message.
+- CAS does not show channels in a form that its player cannot read.
+
 ## 1.75.0
 
 - The Live page plays playlists. Select **Add a playlist**, then select a list by name or type the address of your own.

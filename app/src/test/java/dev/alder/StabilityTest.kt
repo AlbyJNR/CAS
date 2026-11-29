@@ -374,6 +374,7 @@ class StabilityTest {
         val text = "#EXTINF:-1,Own\nhttps://live.example.tv/a.m3u8\n#EXTINF:-1,Copy\nhttp://203.0.113.7:8080/play/b.m3u8\n"
         assertEquals(listOf("Own"), parseM3u(text.lineSequence(), open = true).map { it.name })
         assertEquals(listOf("Own", "Copy"), parseM3u(text.lineSequence()).map { it.name }) // an address you typed is played as it is
+        assertEquals(listOf("Own"), parseM3u("#EXTINF:-1,Own\nhttps://live.example.tv/a.m3u8\n#EXTINF:-1,Dash\nhttps://live.example.tv/b.mpd?x=1\n".lineSequence()).map { it.name })
         assertTrue(bareAddress("http://203.0.113.7:8080/x")); assertFalse(bareAddress("https://cdn7.example.tv/203.0.113.7/x"))
         assertEquals(OPEN_LISTS.size, OPEN_LISTS.map { it.second }.distinct().size); assertTrue(OPEN_LISTS.all { playlistAddress(it.second) == it.second })
     }
@@ -394,5 +395,25 @@ class StabilityTest {
         assertEquals(1, periodBest(quiet, tv = true, limit = 1).size); assertEquals(emptyList<ImdbPick>(), periodBest(emptyList(), tv = false, limit = 10))
         val day = java.time.LocalDate.of(2026, 11, 29)
         assertEquals(1..11, monthsOf(2026, day)); assertEquals(1..12, monthsOf(1975, day)); assertTrue(monthsOf(2027, day).isEmpty())
+    }
+
+    @Test fun aChannelThatAnswersLooksLikeAChannel() {
+        assertTrue(looksAlive("https://x.test/a.m3u8", "application/vnd.apple.mpegurl", "#EXTM3U\n#EXT-X-VERSION:3"))
+        assertTrue(looksAlive("https://x.test/a.m3u8?token=1", null, "\uFEFF#EXTM3U"))
+        assertFalse(looksAlive("https://x.test/a.m3u8", "text/html", "<html><body>Not found</body></html>")) // a good status, a web page
+        assertFalse(looksAlive("https://x.test/a.m3u8", null, "")); assertFalse(looksAlive("https://x.test/live", "application/x-mpegURL", "oops"))
+        assertTrue(looksAlive("https://x.test/radio", "audio/mpeg", "ID3...")); assertFalse(looksAlive("https://x.test/radio", "text/html", " <!doctype html>"))
+        val day = Playlists.CHECK_MS
+        assertFalse(checkDue(100 * day, 100 * day + day - 1)); assertTrue(checkDue(100 * day, 101 * day)); assertTrue(checkDue(100 * day, 99 * day)); assertTrue(checkDue(0, 5 * day))
+    }
+
+    @Test fun aPlaylistIsReadWithinBoundsAndACheckOfTheConnectionIsThrownAway() {
+        val r = java.io.StringReader("one\ntwo\r\nlast")
+        assertEquals(listOf("one", "two\r", "last", null), List(4) { boundedLine(r, Long.MAX_VALUE) })
+        // Not a playlist: a channel itself, with no line ends. The reading stops; it does not fill the memory.
+        assertTrue(runCatching { boundedLine(java.io.StringReader("x".repeat(Playlists.LINE_MOST + 5)), Long.MAX_VALUE) }.isFailure)
+        assertTrue(runCatching { boundedLine(java.io.StringReader("late"), untilMs = 10, now = { 11 }) }.isFailure)
+        assertTrue(checkFailed(95, 100)); assertTrue(checkFailed(9, 10)); assertFalse(checkFailed(89, 100)); assertFalse(checkFailed(5, 5)) // a list of five proves nothing
+        assertEquals(400, windowFor(List(50) { 90 })); assertEquals(120, windowFor(List(50) { 1000 })); assertEquals(20, windowFor(List(3) { 50_000 })); assertEquals(400, windowFor(emptyList()))
     }
 }

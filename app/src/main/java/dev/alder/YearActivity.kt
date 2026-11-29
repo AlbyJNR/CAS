@@ -42,13 +42,13 @@ class YearActivity : Screen() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val yearLine = LinearLayout(this).apply { clipChildren = false; setPadding(dp(6), dp(4), dp(PAD), dp(4)) }
+        val yearLine = HomingRow(this) { yearChips[year] }.apply { clipChildren = false; setPadding(dp(6), dp(4), dp(PAD), dp(4)) }
         (today.year downTo FIRST_YEAR).forEach { y ->
             val c = strip(y.toString(), y == year, { y != year }) { year = y; month = null; showMonths(); show() }
             yearChips[y] = c
             yearLine.addView(c, LinearLayout.LayoutParams(-2, -2).apply { if (yearLine.childCount > 0) marginStart = dp(6) })
         }
-        monthLine = LinearLayout(this).apply { clipChildren = false; setPadding(dp(6), dp(4), dp(PAD), dp(4)) }
+        monthLine = HomingRow(this) { monthChips[month] }.apply { clipChildren = false; setPadding(dp(6), dp(4), dp(PAD), dp(4)) }
         podium = LinearLayout(this).apply { gravity = Gravity.BOTTOM; clipChildren = false; clipToPadding = false; setPadding(dp(8), dp(12), dp(8), dp(8)) }
         rest = column(Gravity.START).apply { clipChildren = false; clipToPadding = false; setPadding(dp(4), dp(4), dp(4), dp(40)) }
         restScroll = ScrollView(this).apply { isVerticalScrollBarEnabled = false; addView(rest) }
@@ -122,7 +122,7 @@ class YearActivity : Screen() {
             if (isFinishing || token != request) return@background
             val picks = r.getOrNull()
             podium.removeAllViews()
-            if (picks == null) return@background podium.addView(failed("Couldn't reach IMDb. Check the TV's connection.") { show() })
+            if (picks == null) return@background podium.addView(failed("Couldn't reach IMDb. Check the TV's connection.") { monthChips[month]?.requestFocus(); show() })
             lists[key] = picks
             draw(picks)
         }
@@ -134,7 +134,7 @@ class YearActivity : Screen() {
         restScroll.scrollTo(0, 0)
         val name = (month?.let { java.time.Month.of(it).getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.UK) + " " } ?: "") + year
         word.text = if (picks.isEmpty()) "Nothing to show for $name yet." else "The best of $name"
-        if (picks.isEmpty()) return
+        if (picks.isEmpty()) { firstFocus = false; return } // an empty year (the first days of January): the remote stays on the years
         // The podium: second, first, third, the winner the largest and in the middle.
         val stands = listOfNotNull(picks.getOrNull(1)?.let { it to SECOND_W }, picks[0] to FIRST_W, picks.getOrNull(2)?.let { it to THIRD_W })
         var winner: View? = null

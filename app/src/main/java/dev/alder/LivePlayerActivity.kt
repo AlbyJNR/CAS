@@ -31,6 +31,7 @@ class LivePlayerActivity : Screen() {
     private val ids by lazy { intent.getStringArrayExtra("ids") ?: emptyArray() }
     private var index = 0
     private var tries = 0
+    private var stopped = false
     private var player: ExoPlayer? = null
     private lateinit var banner: TextView
     private lateinit var note: TextView
@@ -66,7 +67,12 @@ class LivePlayerActivity : Screen() {
         })
         made.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) = failed(error)
-            override fun onPlaybackStateChanged(state: Int) { if (state == Player.STATE_READY) { tries = 0; main.removeCallbacks(again) } }
+            override fun onPlaybackStateChanged(state: Int) {
+                if (state != Player.STATE_READY) return
+                tries = 0
+                main.removeCallbacks(again)
+                if (!note.text.endsWith("Sound only")) note.visibility = View.GONE // it plays after all: the "not available" words go
+            }
             // A radio station has no picture: its name stays up, so the screen is not a blank.
             override fun onTracksChanged(tracks: Tracks) {
                 if (tracks.groups.isEmpty()) return
@@ -91,14 +97,23 @@ class LivePlayerActivity : Screen() {
         main.removeCallbacks(hideBanner)
         main.postDelayed(hideBanner, BANNER_MS)
         ids.getOrNull(index)?.let { Live.setLast(this, it) }
-        p.setMediaItem(MediaItem.fromUri(urls[index]))
-        p.prepare()
-        p.playWhenReady = true
+        // An address in a form this player has no reader for (DASH, Smooth Streaming) makes Media3 throw here, at once:
+        // that is a channel that does not play, not a reason for CAS to close.
+        try {
+            p.setMediaItem(MediaItem.fromUri(urls[index]))
+            p.prepare()
+            p.playWhenReady = true
+        } catch (e: RuntimeException) {
+            android.util.Log.i("CAS", "live: ${ids.getOrNull(index)} cannot be read, ${e.javaClass.simpleName}")
+            runCatching { p.stop() }
+            say("${names[index]} is not available right now.\nPress Up or Down for another channel.")
+        }
     }
 
     /** A channel that stopped: once more after a moment (a live stream's playlist moves on), then a plain word. */
     private fun failed(error: PlaybackException) {
         android.util.Log.i("CAS", "live: ${ids.getOrNull(index)} failed, ${error.errorCodeName}")
+        if (stopped) return // the screen was left: no second try behind Home
         if (tries++ < RETRIES) return main.postDelayed(again, RETRY_MS).let { }
         say("${names[index]} is not available right now.\nPress Up or Down for another channel.")
     }
@@ -109,6 +124,8 @@ class LivePlayerActivity : Screen() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.action != KeyEvent.ACTION_DOWN) return super.dispatchKeyEvent(event)
+        // A held Up or Down changes the channel once, not once for every repeat of the key: each change opens a connection.
+        if (event.repeatCount > 0 && event.keyCode in CHANGE_KEYS) return true
         when (event.keyCode) {
             KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_MEDIA_NEXT -> change(1)
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_CHANNEL_DOWN, KeyEvent.KEYCODE_MEDIA_PREVIOUS -> change(-1)
@@ -127,12 +144,14 @@ class LivePlayerActivity : Screen() {
 
     override fun onStop() {
         super.onStop()
+        stopped = true
         main.removeCallbacks(again)
-        player?.pause()
+        player?.stop() // not a pause: a paused player goes on loading, and a late error would start the sound again behind Home
     }
 
     override fun onRestart() {
         super.onRestart()
+        stopped = false
         start() // back from Home: what is on now
     }
 
@@ -148,5 +167,7 @@ class LivePlayerActivity : Screen() {
         const val BANNER_MS = 4_000L
         const val RETRIES = 1
         const val RETRY_MS = 2_000L
+        val CHANGE_KEYS = setOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_CHANNEL_DOWN,
+            KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_MEDIA_PREVIOUS)
     }
 }
