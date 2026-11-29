@@ -39,7 +39,7 @@ class LivePlayerActivity : Screen() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (urls.isEmpty() || names.size != urls.size) return finish()
+        if (urls.isEmpty() || names.size != urls.size) return finish() // a playlist's channels come with no ids: nothing to remember them by
         index = intent.getIntExtra("index", 0).coerceIn(0, urls.size - 1)
         val http = DefaultHttpDataSource.Factory().setUserAgent(Http.userAgent).setAllowCrossProtocolRedirects(true)
             .setConnectTimeoutMs(12_000).setReadTimeoutMs(12_000)
@@ -71,7 +71,10 @@ class LivePlayerActivity : Screen() {
             override fun onTracksChanged(tracks: Tracks) {
                 if (tracks.groups.isEmpty()) return
                 val sound = tracks.groups.none { it.type == C.TRACK_TYPE_VIDEO }
-                if (sound) say("${names[index]}\nSound only") else if (note.text.endsWith("Sound only")) note.visibility = View.GONE
+                if (sound) say(android.text.SpannableString("${names[index]}\nSound only").apply {
+                    setSpan(android.text.style.RelativeSizeSpan(2.2f), 0, names[index].length, android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, names[index].length, android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                }) else if (note.text.endsWith("Sound only")) note.visibility = View.GONE
             }
         })
         start()
@@ -100,7 +103,7 @@ class LivePlayerActivity : Screen() {
         say("${names[index]} is not available right now.\nPress Up or Down for another channel.")
     }
 
-    private fun say(words: String) { note.text = words; note.visibility = View.VISIBLE }
+    private fun say(words: CharSequence) { note.text = words; note.visibility = View.VISIBLE }
 
     private fun change(step: Int) { tries = 0; index = liveStep(index, step, urls.size); start() }
 

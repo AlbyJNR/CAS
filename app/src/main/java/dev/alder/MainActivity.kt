@@ -1679,6 +1679,10 @@ class MainActivity : Screen() {
         if (names.isNotEmpty() && !profile.kids && (page == Page.SHOWS || page == Page.MOVIES)) line.addView(chip("Top rated", false).apply {
             setOnClickListener { startActivity(Intent(this@MainActivity, RankedActivity::class.java).putExtra("tv", page == Page.SHOWS)) }
         }, LinearLayout.LayoutParams(-2, -2))
+        // By year (2026-11-29): the best of each year and month, back through the years.
+        if (names.isNotEmpty() && !profile.kids && (page == Page.SHOWS || page == Page.MOVIES)) line.addView(chip("By year", false).apply {
+            setOnClickListener { startActivity(Intent(this@MainActivity, YearActivity::class.java).putExtra("tv", page == Page.SHOWS)) }
+        }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(6) })
         // One chip per genre row; no "All": the page's first row is where Back already goes.
         names.forEach { value ->
             val control = chip(value, false).apply {

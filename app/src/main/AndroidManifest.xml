@@ -59,7 +59,9 @@
         <activity android:name=".PersonActivity" android:screenOrientation="landscape" />
         <activity android:name=".GridActivity" android:screenOrientation="landscape" />
         <activity android:name=".RankedActivity" android:screenOrientation="landscape" />
+        <activity android:name=".YearActivity" android:screenOrientation="landscape" />
         <activity android:name=".LiveActivity" android:screenOrientation="landscape" />
+        <activity android:name=".PlaylistActivity" android:screenOrientation="landscape" />
         <activity android:name=".LiveWebActivity" android:screenOrientation="landscape" android:configChanges="keyboard|keyboardHidden|navigation|screenSize|smallestScreenSize|screenLayout" />
         <activity android:name=".LivePlayerActivity" android:screenOrientation="landscape" android:configChanges="keyboard|keyboardHidden|navigation|screenSize|smallestScreenSize|screenLayout" />
         <activity android:name=".SettingsActivity" android:screenOrientation="landscape" />

@@ -83,9 +83,15 @@ class ProfilesActivity : Screen() {
         // profile in with no phone, so CI can photograph the signed-in screens (cas-build.yml, screens).
         if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0 && Profiles.all(this).isEmpty())
             intent.getStringExtra("testKey")?.takeIf { it.isNotBlank() }?.let { key -> return signedIn("Test", key, null) }
+        // Debug builds only: `--es casPlaylist <address>` adds that playlist once, so CI can photograph one.
+        if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) intent.getStringExtra("casPlaylist")?.let(::playlistAddress)?.let { url ->
+            if (Playlists.all(this).none { it.url == url }) Playlists.add(this, playlistName(url), url)
+        }
         // Debug builds only: `--es casOpen ranked` (or rankedtv, or person:<name>) opens that screen, so CI can photograph it.
         if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0 && Profiles.active(this) != null) intent.getStringExtra("casOpen")?.let { what ->
-            startActivity(if (what == "live") Intent(this, LiveActivity::class.java) else if (what.startsWith("person:")) Intent(this, PersonActivity::class.java).putExtra("name", what.substringAfter(':'))
+            startActivity(if (what == "live" || what == "addplaylist") Intent(this, LiveActivity::class.java).putExtra("add", what == "addplaylist")
+                else if (what == "playlist") Intent(this, PlaylistActivity::class.java).putExtra("id", Playlists.all(this).firstOrNull()?.id)
+                else if (what == "year" || what == "yeartv") Intent(this, YearActivity::class.java).putExtra("tv", what == "yeartv") else if (what.startsWith("person:")) Intent(this, PersonActivity::class.java).putExtra("name", what.substringAfter(':'))
                 else Intent(this, RankedActivity::class.java).putExtra("tv", what == "rankedtv"))
             return finish()
         }

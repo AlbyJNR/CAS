@@ -132,7 +132,7 @@ internal fun Screen.rankedList(into: LinearLayout, picks: List<ImdbPick>, column
         val pair = LinearLayout(this).apply { clipChildren = false }
         block.chunked(RANK_BLOCK).forEachIndexed { i, half ->
             val side = column(Gravity.START)
-            half.forEach { pk -> side.addView(rankedLine(pk, open).also { lines += it }, LinearLayout.LayoutParams(columnPx, -2)) }
+            half.forEach { pk -> side.addView(rankedLine(pk, open = open).also { lines += it }, LinearLayout.LayoutParams(columnPx, -2)) }
             pair.addView(side, LinearLayout.LayoutParams(-2, -2).apply { if (i > 0) marginStart = dp(RANK_GAP) })
         }
         into.addView(pair, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(18) })
@@ -140,8 +140,9 @@ internal fun Screen.rankedList(into: LinearLayout, picks: List<ImdbPick>, column
     return lines
 }
 
-/** One place on a ranked list: its number, a small poster, the name over the year, and the rating in its colour. */
-internal fun Screen.rankedLine(pk: ImdbPick, open: (ImdbPick) -> Unit): View {
+/** One place on a ranked list: its number, a small poster, the name over the year, and the rating in its colour. [year] false leaves the year out, on a screen that is all of one year. */
+internal fun Screen.rankedLine(pk: ImdbPick, year: Boolean = true, open: (ImdbPick) -> Unit): View {
+    val showYear = year
     val poster = ImageView(this).apply {
         scaleType = ImageView.ScaleType.CENTER_CROP
         setBackgroundColor(GLASS)
@@ -152,7 +153,7 @@ internal fun Screen.rankedLine(pk: ImdbPick, open: (ImdbPick) -> Unit): View {
     }
     val number = text("${pk.rank ?: ""}", 20f, bold = true, color = TEXT_2).apply { gravity = Gravity.END; maxLines = 1 }
     val name = text(pk.name, SMALL, bold = true).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END }
-    val year = text(pk.year ?: "", CAPS, color = TEXT_3).apply { maxLines = 1 }
+    val year = text(pk.year ?: "", CAPS, color = TEXT_3).apply { maxLines = 1; if (!showYear) visibility = View.GONE }
     val badge = text(pk.rating ?: "", SMALL, bold = true, color = Color.WHITE).apply {
         gravity = Gravity.CENTER
         minWidth = dp(40)

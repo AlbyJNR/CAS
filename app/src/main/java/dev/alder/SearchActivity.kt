@@ -287,7 +287,8 @@ class SearchActivity : Screen() {
         }
         nav.addView(searchTab, LinearLayout.LayoutParams(dp(44), dp(30)))
         // The short CAS has no Library page: its bar here names only the pages its rail has.
-        listOf("Home", "TV", "Movies", "Library").filter { it != "Library" || Settings.everything(this) }.forEach { page ->
+        // Top rated and By year sit here too: the short CAS has no genre chips, so this bar is its way to them.
+        (listOf("Home", "TV", "Movies", "Library").filter { it != "Library" || Settings.everything(this) } + listOf(TOP_RATED, BY_YEAR)).forEach { page ->
             nav.addView(text(page, BODY, color = TEXT_2).apply {
                 gravity = Gravity.CENTER
                 setPadding(dp(12), 0, dp(12), 0)
@@ -297,6 +298,8 @@ class SearchActivity : Screen() {
                     setTextColor(if (has) TEXT else TEXT_2)
                 }
                 setOnClickListener {
+                    if (page == TOP_RATED) return@setOnClickListener startActivity(Intent(this@SearchActivity, RankedActivity::class.java))
+                    if (page == BY_YEAR) return@setOnClickListener startActivity(Intent(this@SearchActivity, YearActivity::class.java))
                     startActivity(Intent(this@SearchActivity, MainActivity::class.java)
                         .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                         .putExtra("page", page))
@@ -785,6 +788,8 @@ class SearchActivity : Screen() {
     }
 
     private companion object {
+        const val TOP_RATED = "Top rated"
+        const val BY_YEAR = "By year"
         const val RECENT = 6
         const val LEFT_SHADE = 0.85f // the left shade's strength behind the field and keyboard
         const val PER_TYPE = 12

@@ -325,4 +325,74 @@ class StabilityTest {
         assertEquals(all.size, all.map { it.id }.distinct().size)
         assertTrue(all.none { it.name.contains("YouTube", true) || it.name.contains("Alder", true) })
     }
+
+    @Test fun aPlaylistGivesItsChannelsAndLeavesOutWhatCasWillNotPlayAsItself() {
+        val list = parseM3u("""
+            \uFEFF#EXTM3U x-tvg-url="https://x.test/guide.xml"
+            #EXTINF:-1 tvg-id="a.uk" tvg-logo="https://x.test/a.png" group-title="News;General",Alpha, the channel (720p)
+            https://x.test/a.m3u8
+            #EXTINF:-1 tvg-name="Beta" group-title="Undefined",
+            http://x.test/b.ts
+
+            #EXTINF:-1 group-title="Sport",Faked
+            #EXTVLCOPT:http-user-agent=Mozilla/5.0
+            https://x.test/c.m3u8
+            #EXTINF:-1,Piped
+            https://x.test/d.m3u8|User-Agent=VLC
+            #EXTINF:-1,Locked
+            #KODIPROP:inputstream.adaptive.license_key=abc
+            https://x.test/e.mpd
+            #EXTINF:-1,Not the web
+            rtmp://x.test/f
+            #EXTINF:-1 tvg-logo="file:///x.png",Gamma
+            #EXTGRP:Films
+            https://x.test/g.mp4
+            https://x.test/no-name.m3u8
+        """.trimIndent().replace("\\uFEFF", "\uFEFF").lineSequence())
+        assertEquals(listOf("Alpha, the channel", "Beta", "Gamma"), list.map { it.name })
+        assertEquals("3TV", channelName("3TV (1080p) [Geo-blocked]")); assertEquals("BBC One", channelName("BBC One (576i) [Not 24/7] ")); assertEquals("(720p)", channelName("(720p)"))
+        assertEquals("Channel 4 (UK)", channelName("Channel 4 (UK)")); assertEquals("1,406 channels", channelCount(1406)); assertEquals("1 channel", channelCount(1))
+        assertEquals(listOf("News", "Other", "Films"), list.map { it.group })
+        assertEquals("https://x.test/a.png", list[0].logo); assertNull(list[2].logo)
+        assertEquals(2, parseM3u(generateSequence(0) { it + 1 }.flatMap { sequenceOf("#EXTINF:-1,C$it", "https://x.test/$it") }, limit = 2).size)
+        val back = entryOf(lineOf(Playlists.Entry("A\tB", "https://x.test/a", null, "G")))!!
+        assertEquals("A B", back.name); assertNull(back.logo); assertEquals("G", back.group); assertNull(entryOf("only\ttwo"))
+    }
+
+    @Test fun aPlaylistsAddressNameGroupsAndTheWindowHandedToThePlayer() {
+        assertEquals("https://example.com/list.m3u", playlistAddress(" example.com/list.m3u "))
+        assertEquals("http://host.tv:8080/get.php?username=u&password=p&type=m3u_plus", playlistAddress("http://host.tv:8080/get.php?username=u&password=p&type=m3u_plus"))
+        assertNull(playlistAddress("not an address")); assertNull(playlistAddress("https://nodot/list")); assertNull(playlistAddress("ftp"))
+        assertEquals("host.tv", playlistName("http://www.host.tv:8080/get.php?username=u&password=secret")) // never the part with the password
+        val e = { g: String -> Playlists.Entry("n", "https://x.test/$g", null, g) }
+        assertEquals(listOf("News" to 2, "Sport" to 1), playlistGroups(listOf(e("News"), e("Sport"), e("News"))))
+        assertEquals(0 until 10, playWindow(7, 10)); assertEquals(0 until 400, playWindow(3, 5000)); assertEquals(4600 until 5000, playWindow(4999, 5000))
+        assertEquals(800 until 1200, playWindow(1000, 5000))
+    }
+
+    @Test fun anOpenListLeavesOutCopiesFromBareNumberAddresses() {
+        val text = "#EXTINF:-1,Own\nhttps://live.example.tv/a.m3u8\n#EXTINF:-1,Copy\nhttp://203.0.113.7:8080/play/b.m3u8\n"
+        assertEquals(listOf("Own"), parseM3u(text.lineSequence(), open = true).map { it.name })
+        assertEquals(listOf("Own", "Copy"), parseM3u(text.lineSequence()).map { it.name }) // an address you typed is played as it is
+        assertTrue(bareAddress("http://203.0.113.7:8080/x")); assertFalse(bareAddress("https://cdn7.example.tv/203.0.113.7/x"))
+        assertEquals(OPEN_LISTS.size, OPEN_LISTS.map { it.second }.distinct().size); assertTrue(OPEN_LISTS.all { playlistAddress(it.second) == it.second })
+    }
+
+    @Test fun theBestOfAYearOrAMonthIsWhatManyRatedInOrderOfRating() {
+        assertEquals("1975-01-01" to "1975-12-31", periodDays(1975, null)); assertEquals("2024-02-01" to "2024-02-29", periodDays(2024, 2))
+        val q = JSONObject(periodQuery(2026, 11, tv = false, region = "GB")).getString("query")
+        assertTrue(q.contains("""releaseDateRange:{start:"2026-11-01",end:"2026-11-30"}""")); assertTrue(q.contains("sortBy:USER_RATING_COUNT,sortOrder:DESC")); assertTrue(q.contains("""anyTitleTypeIds:["movie"]"""))
+        val most = listOf(rated("big", "7.5", 400_000), rated("mid", "8.3", 600_000), rated("third", "8.2", 300_000), rated("fans", "9.7", 2_300),
+            rated("small", "8.8", 31_000), rated("under", "9.0", 29_999), rated("none", null, 900_000))
+        // The third most rated (of those with a rating) has 300,000 votes, so a title needs 30,000: the fans' 9.7 and the 9.0 just under the line have no place.
+        assertEquals(listOf("small", "mid", "third", "big"), periodBest(most, tv = false, limit = 20).map { it.id })
+        assertEquals(listOf(1, 2, 3, 4), periodBest(most, tv = false, limit = 20).map { it.rank })
+        assertEquals("UK", openListFor("GB")?.first); assertEquals("Ireland", openListFor("ie")?.first); assertEquals("USA", openListFor("US")?.first); assertNull(openListFor("FR")); assertNull(openListFor(""))
+        // A quiet month: the plain floor holds (5,000 for films, 2,000 for TV).
+        val quiet = listOf(rated("a", "7.0", 9_000), rated("b", "8.0", 6_000), rated("c", "9.0", 4_000), rated("d", "6.0", 2_500))
+        assertEquals(listOf("b", "a"), periodBest(quiet, tv = false, limit = 10).map { it.id }); assertEquals(listOf("c", "b", "a", "d"), periodBest(quiet, tv = true, limit = 10).map { it.id })
+        assertEquals(1, periodBest(quiet, tv = true, limit = 1).size); assertEquals(emptyList<ImdbPick>(), periodBest(emptyList(), tv = false, limit = 10))
+        val day = java.time.LocalDate.of(2026, 11, 29)
+        assertEquals(1..11, monthsOf(2026, day)); assertEquals(1..12, monthsOf(1975, day)); assertTrue(monthsOf(2027, day).isEmpty())
+    }
 }

@@ -7,17 +7,26 @@ import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.TextView
+import dev.alder.Screen.Companion.BASE
+import dev.alder.Screen.Companion.BODY
+import dev.alder.Screen.Companion.CAPS
+import dev.alder.Screen.Companion.TEXT
+import dev.alder.Screen.Companion.TEXT_3
 
 /**
- * The Live page: a row each for kids, news and sport, every channel a wide card with its name. OK plays the channel
- * at once. The remote opens on the channel played last. The channels come from CAS's own list ([Live]).
+ * The Live page: the channels you marked (My channels), then a row each for kids, news and sport from CAS's own list
+ * ([Live]), then your own playlists ([Playlists]). Every channel is a wide card with its name. OK plays the channel
+ * at once. The remote opens on the channel played last.
  */
 class LiveActivity : Screen() {
     private lateinit var rowsBox: LinearLayout
     private var shown: Live.Listing? = null
     private var asked = false
+    private var stamp = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -29,14 +38,19 @@ class LiveActivity : Screen() {
             addView(column(Gravity.START).apply {
                 clipChildren = false
                 addView(text("Live", SERIF_TITLE, serif = true), LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(PAD) })
-                addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(8) })
+                // A pane of its own round the rows, which clips: the rows that have scrolled up stay under the page's name.
+                addView(FrameLayout(context).apply { addView(scroll, FrameLayout.LayoutParams(-1, -1)) }, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(8) })
             }, FrameLayout.LayoutParams(-1, -1).apply { topMargin = dp(TOP) })
         })
+        Playlists.seed(this, java.util.Locale.getDefault().country)
         draw(Live.current(this))
+        if (intent.getBooleanExtra("add", false)) rowsBox.post { addPlaylist() }
     }
 
     override fun onResume() {
         super.onResume()
+        // Back from a playlist: a channel marked there, or a playlist added, shows here.
+        if (stamp != Playlists.stamp(this)) shown?.let(::draw)
         // The list file, read again a few times a day: a channel that moved is put right without a new version.
         if (asked || !Live.wantsFetch(this)) return
         asked = true
@@ -49,46 +63,83 @@ class LiveActivity : Screen() {
 
     private fun draw(list: Live.Listing) {
         shown = list
+        stamp = Playlists.stamp(this)
         rowsBox.removeAllViews()
+        val mine = Playlists.favourites(this).map { Live.Channel("my:" + it.url.hashCode(), it.name, "stream", it.url, null, emptyList(), null) }
         // An "app" card is for a channel that plays in an app the TV has; with no such app here, it is left out.
-        val rows = list.rows.map { r -> Live.Row(r.name, r.channels.filter { it.kind != "app" || launcher(it) != null }) }.filter { it.channels.isNotEmpty() }
-        if (rows.isEmpty()) return rowsBox.addView(text("No channels to show right now.", BODY, color = TEXT_2), LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(PAD); topMargin = dp(12) })
+        val rows = (listOf(Live.Row("My channels", mine)) + list.rows.map { r -> Live.Row(r.name, r.channels.filter { it.kind != "app" || launcher(it) != null }) })
+            .filter { it.channels.isNotEmpty() }
         val streams = rows.flatMap { it.channels }.filter { it.kind == "stream" }
         val last = Live.last(this)
         var first: View? = null
         var back: View? = null
-        rows.forEach { r ->
-            rowsBox.addView(caps(r.name), LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(PAD); topMargin = dp(if (rowsBox.childCount > 0) 14 else 4) })
+        fun line(name: String): LinearLayout {
+            rowsBox.addView(caps(name), LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(PAD); topMargin = dp(if (rowsBox.childCount > 0) 14 else 4) })
             val line = LinearLayout(this).apply { clipChildren = false; clipToPadding = false; setPadding(dp(PAD), dp(10), dp(PAD), dp(6)) }
+            rowsBox.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; clipChildren = false; clipToPadding = false; addView(line) })
+            return line
+        }
+        fun LinearLayout.put(card: View) {
+            // The card under the remote keeps the page's margin on both sides: Android's own scroll stops with it hard against the screen's edge.
+            val lit = card.onFocusChangeListener
+            card.setOnFocusChangeListener { v, has -> lit?.onFocusChange(v, has); if (has) v.post { reveal(v) } }
+            addView(card, LinearLayout.LayoutParams(-2, -2).apply { if (childCount > 0) marginStart = dp(LIVE_CARD_GAP) })
+        }
+        rows.forEach { r ->
+            val line = line(r.name)
             r.channels.forEach { ch ->
-                val card = card(ch) { open(ch, streams) }
+                val card = liveCard(ch.name, ch.note) { open(ch, streams) }
                 if (first == null) first = card
                 if (ch.id == last) back = card
-                line.addView(card, LinearLayout.LayoutParams(-2, -2).apply { if (line.childCount > 0) marginStart = dp(CARD_GAP) })
+                line.put(card)
             }
-            rowsBox.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; clipChildren = false; clipToPadding = false; addView(line) })
         }
+        // Your own playlists: each opens as a screen of its own; a held OK renames it, reads it again or takes it away.
+        val lists = line("Playlists")
+        Playlists.all(this).forEach { p ->
+            val card = liveCard(p.name, if (p.count > 0) channelCount(p.count) else null, held = { manage(p) }) {
+                startActivity(Intent(this, PlaylistActivity::class.java).putExtra("id", p.id))
+            }
+            if (first == null) first = card
+            lists.put(card)
+        }
+        val add = liveCard("Add a playlist", null) { addPlaylist() }
+        if (first == null) first = add
+        lists.put(add)
         (back ?: first)?.let { it.post { it.requestFocus() } }
     }
 
-    /** A channel's card: its name on a wide tile, white under the remote; a note under it ("UK only", "Sound only"). */
-    private fun card(ch: Live.Channel, open: () -> Unit): View {
-        val name = text(ch.name, BODY, bold = true).apply { gravity = Gravity.CENTER; maxLines = 2; ellipsize = TextUtils.TruncateAt.END; setPadding(dp(10), 0, dp(10), 0) }
-        val tile = FrameLayout(this).apply { background = glass(TILE_R); addView(name, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER)) }
-        val note = text(ch.note ?: "", CAPS, color = TEXT_3).apply { maxLines = 1 }
-        return column(Gravity.CENTER_HORIZONTAL).apply {
-            isFocusable = true
-            defaultFocusHighlightEnabled = false
-            clipChildren = false
-            contentDescription = listOfNotNull(ch.name, ch.note).joinToString(", ")
-            addView(tile, LinearLayout.LayoutParams(dp(CARD_W), dp(CARD_H)))
-            addView(note, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(5) })
-            setOnFocusChangeListener { v, has ->
-                tile.background = if (has) rounded(TEXT, TILE_R) else glass(TILE_R)
-                name.setTextColor(if (has) BASE else TEXT)
-                v.grow(has, 1.06f).start()
+    private fun reveal(card: View) {
+        val strip = card.parent?.parent as? HorizontalScrollView ?: return
+        val left = card.left - dp(PAD)
+        val right = card.right + dp(PAD)
+        if (left < strip.scrollX) strip.smoothScrollTo(left, 0) else if (right > strip.scrollX + strip.width) strip.smoothScrollTo(right - strip.width, 0)
+    }
+
+    /** A new playlist: one of the open lists by name, or an address you type (a provider's, or any other). */
+    private fun addPlaylist() {
+        val have = Playlists.all(this).map { it.url }
+        val open = OPEN_LISTS.filter { it.second !in have }
+        // No "Cancel" line: Back closes it, and the list must fit the screen with room above and below.
+        choose("Add a playlist", open.map { it.first } + listOf("Type an address"),
+            "Open lists from GitHub. CAS did not make them, and some channels do not play.") { i ->
+            when {
+                i < open.size -> startActivity(Intent(this, PlaylistActivity::class.java).putExtra("id", Playlists.add(this, open[i].first, open[i].second, open = true).id))
+                i == open.size -> typePlaylist()
             }
-            setOnClickListener { open() }
+        }
+    }
+
+    private fun typePlaylist() = askName("The playlist's address", hint = "example.com/list.m3u") { typed ->
+        val url = playlistAddress(typed) ?: return@askName choose("That is not a web address", listOf("OK"), "A playlist's address looks like example.com/list.m3u.") {}
+        val p = Playlists.add(this, playlistName(url), url)
+        startActivity(Intent(this, PlaylistActivity::class.java).putExtra("id", p.id))
+    }
+
+    private fun manage(p: Playlists.Playlist) = choose(p.name, listOf("Rename", "Remove", "Cancel")) {
+        when (it) {
+            0 -> askName("Name the playlist", initial = p.name) { name -> Playlists.rename(this, p.id, name); shown?.let(::draw) }
+            1 -> { Playlists.remove(this, p.id); shown?.let(::draw) }
         }
     }
 
@@ -110,9 +161,44 @@ class LiveActivity : Screen() {
 
     private companion object {
         const val TOP = 40
-        const val CARD_W = 150
-        const val CARD_H = 76
-        const val CARD_GAP = 12
-        const val TILE_R = 12
+    }
+}
+
+internal const val LIVE_CARD_W = 150
+internal const val LIVE_CARD_H = 76
+internal const val LIVE_CARD_GAP = 12
+private const val LIVE_TILE_R = 12
+private const val LIVE_LOGO = 30
+
+/**
+ * A channel's card: its name on a wide tile ([logo] beside it when the playlist gives one), white under the remote;
+ * [note] under it ("UK only", "Sound only"), which the caller may change (the view tagged "note"). A held OK calls [held].
+ */
+internal fun Screen.liveCard(name: String, note: String?, logo: String? = null, widthDp: Int = LIVE_CARD_W, held: (() -> Unit)? = null, open: () -> Unit): View {
+    val label = text(name, BODY, bold = true).apply { gravity = Gravity.CENTER; maxLines = 2; ellipsize = TextUtils.TruncateAt.END }
+    val face = LinearLayout(this).apply { gravity = Gravity.CENTER; setPadding(dp(10), 0, dp(10), 0) }
+    if (logo != null) {
+        val picture = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER; visibility = View.GONE }
+        face.addView(picture, LinearLayout.LayoutParams(dp(LIVE_LOGO), dp(LIVE_LOGO)).apply { marginEnd = dp(8) })
+        label.maxWidth = dp(widthDp - 20 - LIVE_LOGO - 8)
+        Images.load(logo, picture, dp(LIVE_LOGO), failed = { picture.visibility = View.GONE }, done = { picture.visibility = View.VISIBLE })
+    }
+    face.addView(label, LinearLayout.LayoutParams(-2, -2))
+    val tile = FrameLayout(this).apply { background = glass(LIVE_TILE_R); addView(face, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER)) }
+    val under: TextView = text(note ?: "", CAPS, color = TEXT_3).apply { maxLines = 1; tag = "note" }
+    return column(Gravity.CENTER_HORIZONTAL).apply {
+        isFocusable = true
+        defaultFocusHighlightEnabled = false
+        clipChildren = false
+        contentDescription = listOfNotNull(name, note).joinToString(", ")
+        addView(tile, LinearLayout.LayoutParams(dp(widthDp), dp(LIVE_CARD_H)))
+        addView(under, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(5) })
+        setOnFocusChangeListener { v, has ->
+            tile.background = if (has) rounded(TEXT, LIVE_TILE_R) else glass(LIVE_TILE_R)
+            label.setTextColor(if (has) BASE else TEXT)
+            v.grow(has, 1.06f).start()
+        }
+        setOnClickListener { open() }
+        if (held != null) setOnLongClickListener { held(); true }
     }
 }

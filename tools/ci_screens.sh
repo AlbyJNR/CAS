@@ -90,6 +90,31 @@ key KEYCODE_DPAD_CENTER 25; shot 36-live-twitch
 key KEYCODE_BACK 3
 key KEYCODE_DPAD_RIGHT 1; key KEYCODE_DPAD_CENTER 12; shot 37-live-sound-only
 key KEYCODE_BACK 3
+# Playlists: the country's own list arrives by itself (the emulator's country is the US); the debug hook adds a small
+# second one. The playlist page, a channel marked, a group, the Live page with My channels, and the choice of lists.
+adb shell "am start --activity-clear-task -n uk.albyjnr.cas/dev.alder.ProfilesActivity --es casPlaylist 'https://iptv-org.github.io/iptv/categories/legislative.m3u' --es casOpen live" > /dev/null; sleep 10; shot 40-live-with-playlists
+open playlist 20; shot 41-playlist
+key KEYCODE_DPAD_RIGHT 1; shot 42-playlist-card
+adb shell input keyevent --longpress KEYCODE_DPAD_CENTER; sleep 3; shot 43-playlist-marked
+for i in 1 2 3 4 5; do key KEYCODE_DPAD_LEFT 1; done; key KEYCODE_DPAD_DOWN 1; key KEYCODE_DPAD_DOWN 1; key KEYCODE_DPAD_DOWN 4; shot 44-playlist-group
+key KEYCODE_DPAD_RIGHT 2; key KEYCODE_DPAD_CENTER 15; shot 44a-playlist-playing
+key KEYCODE_BACK 3
+open live 8; shot 45-live-my-channels
+open addplaylist 6; shot 46-add-playlist
+key KEYCODE_BACK 3
+# The year in film: this year, a year back, one of its months; then TV.
+open year 14; shot 47-year
+key KEYCODE_DPAD_UP 1; key KEYCODE_DPAD_UP 2; key KEYCODE_DPAD_RIGHT 1; key KEYCODE_DPAD_RIGHT 8; shot 48-year-back
+key KEYCODE_DPAD_DOWN 2; key KEYCODE_DPAD_RIGHT 1; key KEYCODE_DPAD_RIGHT 1; key KEYCODE_DPAD_RIGHT 8; shot 49-year-month
+key KEYCODE_DPAD_DOWN 2; key KEYCODE_DPAD_RIGHT 2; shot 49a-year-list
+key KEYCODE_BACK 3
+open yeartv 14; shot 50-year-tv
+key KEYCODE_BACK 3
+adb shell am start -S -n uk.albyjnr.cas/dev.alder.ProfilesActivity --ez casDark true > /dev/null; sleep 25
+open year 14; shot 51-dark-year
+key KEYCODE_BACK 3
+adb shell am start -S -n uk.albyjnr.cas/dev.alder.ProfilesActivity --ez casDark false > /dev/null; sleep 25
+key KEYCODE_BACK 3
 # The rail with the remote on Live.
 adb shell am start -S -n uk.albyjnr.cas/dev.alder.ProfilesActivity > /dev/null; sleep 25
 key KEYCODE_DPAD_LEFT 2; for i in 1 2 3; do key KEYCODE_DPAD_DOWN 1; done; sleep 1; shot 38-rail-on-live

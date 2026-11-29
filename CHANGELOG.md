@@ -13,6 +13,20 @@ Write every entry in ASD-STE100 Simplified Technical English (STE):
 
 Put changes that are not released under `## Unreleased`. Each release gets its own `## <version>` heading on a line of its own: What's new in the app reads the heading.
 
+## 1.75.0
+
+- The Live page plays playlists. Select **Add a playlist**, then select a list by name or type the address of your own.
+- The Live page shows a list of channels for your country with no setup. To get more lists, select **Add a playlist**.
+- **The year in film** shows the best titles of each year and each month. To open it, go to Search and select **By year**.
+- Move along the years and the months at the top. The page changes to the year or the month that you stop on.
+- A playlist opens as a page: the groups are on the left and the channels are on the right.
+- Hold OK on a channel to put it in **My channels**. The Live page shows My channels first.
+- **Find a channel** looks for a name in all the groups of the playlist.
+- Hold OK on a playlist to give it a new name or to remove it.
+- The address of a playlist stays on this TV. CAS does not send it to other places.
+- Search has a **Top rated** choice. TV and Movies have **By year** before the genres.
+- Before, the name of the Live page went under the rows when you moved down. This is corrected.
+
 ## 1.74.0
 
 - CAS has a **Live** page for TV channels: kids, news and sport. To open it, select **Live** in the menu on the left.
